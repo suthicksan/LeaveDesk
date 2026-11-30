@@ -6,7 +6,7 @@ from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.schemas.leave import LeaveCreate, LeaveResponse
 from datetime import date
-from sqlalchemy import select
+from sqlalchemy import select, func
 from app.services.leave_service import (
     calculate_days_counted,
     find_leave_conflict,
@@ -115,3 +115,24 @@ def cancel_leave(
     db.commit()
 
     return {"message": "Leave request cancelled successfully"}
+@router.get("/count")
+def get_leave_count(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    leave_types = ["CASUAL", "SICK", "EARNED"]
+
+    result = {}
+
+    for leave_type in leave_types:
+        total = db.query(LeaveRequest).filter(
+            LeaveRequest.employee_id == current_user.id,
+            LeaveRequest.leave_type == leave_type,
+            LeaveRequest.status == "APPROVED",
+        ).with_entities(
+            func.sum(LeaveRequest.days_counted)
+        ).scalar()
+
+        result[leave_type] = float(total or 0)
+
+    return result
